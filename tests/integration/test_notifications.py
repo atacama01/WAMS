@@ -58,6 +58,7 @@ INTERNAL_SERVICE_TOKEN = os.environ.get(
 
 REQUEST_TIMEOUT_SECONDS = 10
 SERVICE_STARTUP_TIMEOUT_SECONDS = 60
+ASYNC_NOTIFICATION_TIMEOUT_SECONDS = 15
 ROLE_STUDENT = "student"
 ROLE_COMPANY = "company"
 ROLE_UNIVERSITY_ADMIN = "university_admin"
@@ -330,18 +331,30 @@ class ApplicationNotificationIntegrationTests(unittest.TestCase):
         return response.json()
 
     def notifications_for(self, headers, application_id, notification_type):
-        response = requests.get(
-            f"{NOTIFICATIONS_BASE_URL}/api/notifications/",
-            headers=headers,
-            timeout=REQUEST_TIMEOUT_SECONDS,
-        )
-        self.assert_status(response, 200)
-        return [
-            notification
-            for notification in response.json()["results"]
-            if notification["related_object_id"] == application_id
-            and notification["type"] == notification_type
-        ]
+        """Return matching notifications, waiting for the async worker.
+
+        Producers publish to RabbitMQ in the Compose stack, so the row appears
+        shortly after the business response. Polling keeps the assertion valid
+        for both the AMQP transport and the synchronous HTTP fallback.
+        """
+
+        deadline = time.time() + ASYNC_NOTIFICATION_TIMEOUT_SECONDS
+        while True:
+            response = requests.get(
+                f"{NOTIFICATIONS_BASE_URL}/api/notifications/",
+                headers=headers,
+                timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+            self.assert_status(response, 200)
+            matching = [
+                notification
+                for notification in response.json()["results"]
+                if notification["related_object_id"] == application_id
+                and notification["type"] == notification_type
+            ]
+            if matching or time.time() >= deadline:
+                return matching
+            time.sleep(0.5)
 
     def test_student_confirmation_notifies_company_and_university_once(self):
         """End-to-end scenario from cross-cutting.md.

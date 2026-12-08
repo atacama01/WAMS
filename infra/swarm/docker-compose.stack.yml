@@ -1,0 +1,359 @@
+# Docker Swarm stack: one microservice per server (WAMS 2.7).
+#
+# The manager runs the edge (Traefik), the registry (Consul), the broker
+# (RabbitMQ), the web client and the databases. Each domain microservice is
+# pinned to its own worker node through a node label:
+#
+#   docker node update --label-add stagelink.role=identity <node>
+#
+# Deploy from the repository root on the manager:
+#
+#   docker stack deploy -c infra/swarm/docker-compose.stack.yml stagelink
+#
+# See docs/multi-server.md for the full procedure and the evidence checklist.
+
+version: "3.9"
+
+name: stagelink
+
+x-service-environment: &service-environment
+  DJANGO_DEBUG: "${DJANGO_DEBUG:-true}"
+  DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:-dev-only-django-secret-key-change-before-production-0123456789}"
+  DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,identity,offers,applications,internships,notifications,web,traefik,manager}"
+  DJANGO_CSRF_TRUSTED_ORIGINS: "${DJANGO_CSRF_TRUSTED_ORIGINS:-}"
+  CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
+  SECURE_SSL_REDIRECT: "${SECURE_SSL_REDIRECT:-false}"
+  SECURE_HSTS_SECONDS: "${SECURE_HSTS_SECONDS:-0}"
+  SECURE_PROXY_SSL_HEADER: "${SECURE_PROXY_SSL_HEADER:-false}"
+  DATABASE_CONN_MAX_AGE: "60"
+  JWT_SIGNING_KEY: "${JWT_SIGNING_KEY:-dev-only-user-jwt-signing-key-change-me-0123456789}"
+  INTERNAL_SERVICE_TOKEN: "${INTERNAL_SERVICE_TOKEN:-dev-only-internal-service-token-change-me}"
+  NOTIFICATIONS_TRANSPORT: "${NOTIFICATIONS_TRANSPORT:-amqp}"
+  RABBITMQ_URL: "amqp://${RABBITMQ_USER:-stagelink}:${RABBITMQ_PASSWORD:-stagelink}@rabbitmq:5672/%2f"
+  EVENT_EXCHANGE: "${EVENT_EXCHANGE:-stagelink.events}"
+  DB_ENGINE: django.db.backends.postgresql
+  DB_USER: "${POSTGRES_USER:-stagelink}"
+  DB_PASSWORD: "${POSTGRES_PASSWORD:-stagelink}"
+  DB_PORT: "5432"
+
+x-postgres-environment: &postgres-environment
+  POSTGRES_USER: "${POSTGRES_USER:-stagelink}"
+  POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-stagelink}"
+
+x-restart-policy: &restart-policy
+  condition: on-failure
+  delay: 10s
+  max_attempts: 12
+  window: 120s
+
+services:
+  # ---- edge, registry and broker -----------------------------------------
+
+  consul:
+    image: hashicorp/consul:1.20
+    command: ["agent", "-dev", "-ui", "-client=0.0.0.0", "-log-level=warn"]
+    networks: [stagelink]
+    ports:
+      - "8500:8500"
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy: *restart-policy
+
+  consul-registrar:
+    image: python:3.12-slim
+    command: ["python", "/app/registrar.py"]
+    environment:
+      CONSUL_URL: "http://consul:8500"
+      REGISTRAR_INTERVAL_SECONDS: "20"
+    configs:
+      - source: registrar_py
+        target: /app/registrar.py
+        mode: 0444
+    networks: [stagelink]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy: *restart-policy
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-stagelink}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:-stagelink}"
+    networks: [stagelink]
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy: *restart-policy
+
+  traefik:
+    image: traefik:v3.1
+    command:
+      - "--entrypoints.web.address=:80"
+      - "--providers.consulcatalog=true"
+      - "--providers.consulcatalog.endpoint.address=http://consul:8500"
+      - "--providers.consulcatalog.exposedByDefault=false"
+      - "--api.dashboard=true"
+      - "--api.insecure=true"
+      - "--accesslog=true"
+      - "--log.level=INFO"
+    networks: [stagelink]
+    ports:
+      - "80:80"
+      - "8081:8080"
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy: *restart-policy
+
+  internal-guard:
+    image: nginx:1.27-alpine
+    configs:
+      - source: internal_guard_conf
+        target: /etc/nginx/conf.d/default.conf
+        mode: 0444
+    networks: [stagelink]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy: *restart-policy
+
+  web:
+    image: ${REGISTRY_PREFIX:-}stagelink/web:latest
+    build:
+      context: ../../frontend
+      args:
+        VITE_DEMO_DIRECTORY: "${VITE_DEMO_DIRECTORY:-1}"
+    networks: [stagelink]
+    ports:
+      - "3000:80"
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy: *restart-policy
+
+  # ---- identity ----------------------------------------------------------
+
+  identity:
+    image: ${REGISTRY_PREFIX:-}stagelink/identity:latest
+    build:
+      context: ../../services/identity
+    environment:
+      <<: *service-environment
+      DB_NAME: identity
+      DB_HOST: db-identity
+      OFFERS_BASE_URL: "http://offers:8000"
+      LOGIN_THROTTLE_RATE: "${LOGIN_THROTTLE_RATE:-1000/minute}"
+      REGISTER_THROTTLE_RATE: "${REGISTER_THROTTLE_RATE:-1000/hour}"
+    networks: [stagelink]
+    ports:
+      - "8001:8000"
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == identity]
+      restart_policy: *restart-policy
+
+  db-identity:
+    image: postgres:16
+    environment:
+      <<: *postgres-environment
+      POSTGRES_DB: identity
+    volumes:
+      - identity-data:/var/lib/postgresql/data
+    networks: [stagelink]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == identity]
+      restart_policy: *restart-policy
+
+  # ---- offers ------------------------------------------------------------
+
+  offers:
+    image: ${REGISTRY_PREFIX:-}stagelink/offers:latest
+    build:
+      context: ../../services/offers
+    environment:
+      <<: *service-environment
+      DB_NAME: offers
+      DB_HOST: db-offers
+      APPLICATIONS_BASE_URL: "http://applications:8000"
+    networks: [stagelink]
+    ports:
+      - "8002:8000"
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == offers]
+      restart_policy: *restart-policy
+
+  db-offers:
+    image: postgres:16
+    environment:
+      <<: *postgres-environment
+      POSTGRES_DB: offers
+    volumes:
+      - offers-data:/var/lib/postgresql/data
+    networks: [stagelink]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == offers]
+      restart_policy: *restart-policy
+
+  # ---- applications ------------------------------------------------------
+
+  applications:
+    image: ${REGISTRY_PREFIX:-}stagelink/applications:latest
+    build:
+      context: ../../services/applications
+    environment:
+      <<: *service-environment
+      DB_NAME: applications
+      DB_HOST: db-applications
+      INTERNSHIP_SERVICE_URL: "http://internships:8000/api/internal/internships/"
+      OFFERS_SERVICE_URL: "http://offers:8000/api/internal/offers/"
+      NOTIFICATIONS_BASE_URL: "http://notifications:8000"
+      IDENTITY_BASE_URL: "http://identity:8000"
+    networks: [stagelink]
+    ports:
+      - "8003:8000"
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == applications]
+      restart_policy: *restart-policy
+
+  db-applications:
+    image: postgres:16
+    environment:
+      <<: *postgres-environment
+      POSTGRES_DB: applications
+    volumes:
+      - applications-data:/var/lib/postgresql/data
+    networks: [stagelink]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == applications]
+      restart_policy: *restart-policy
+
+  # ---- internships -------------------------------------------------------
+
+  internships:
+    image: ${REGISTRY_PREFIX:-}stagelink/internships:latest
+    build:
+      context: ../../services/internships
+    environment:
+      <<: *service-environment
+      DB_NAME: internships
+      DB_HOST: db-internships
+      MEDIA_ROOT: "/app/media"
+      MAX_SUBMISSION_SIZE_BYTES: "${MAX_SUBMISSION_SIZE_BYTES:-10485760}"
+      NOTIFICATIONS_BASE_URL: "http://notifications:8000"
+      APPLICATIONS_BASE_URL: "http://applications:8000"
+      IDENTITY_BASE_URL: "http://identity:8000"
+    volumes:
+      - internships-media:/app/media
+    networks: [stagelink]
+    ports:
+      - "8004:8000"
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == internships]
+      restart_policy: *restart-policy
+
+  db-internships:
+    image: postgres:16
+    environment:
+      <<: *postgres-environment
+      POSTGRES_DB: internships
+    volumes:
+      - internships-data:/var/lib/postgresql/data
+    networks: [stagelink]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == internships]
+      restart_policy: *restart-policy
+
+  # ---- notifications -----------------------------------------------------
+
+  notifications:
+    image: ${REGISTRY_PREFIX:-}stagelink/notifications:latest
+    build:
+      context: ../../services/notifications
+    environment:
+      <<: *service-environment
+      DB_NAME: notifications
+      DB_HOST: db-notifications
+    networks: [stagelink]
+    ports:
+      - "8005:8000"
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == notifications]
+      restart_policy: *restart-policy
+
+  notifications-worker:
+    image: ${REGISTRY_PREFIX:-}stagelink/notifications:latest
+    command: ["python", "manage.py", "consume_events"]
+    environment:
+      <<: *service-environment
+      DB_NAME: notifications
+      DB_HOST: db-notifications
+    networks: [stagelink]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == notifications]
+      restart_policy: *restart-policy
+
+  db-notifications:
+    image: postgres:16
+    environment:
+      <<: *postgres-environment
+      POSTGRES_DB: notifications
+    volumes:
+      - notifications-data:/var/lib/postgresql/data
+    networks: [stagelink]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.stagelink.role == notifications]
+      restart_policy: *restart-policy
+
+networks:
+  stagelink:
+    driver: overlay
+    attachable: true
+
+volumes:
+  identity-data:
+  offers-data:
+  applications-data:
+  internships-data:
+  internships-media:
+  notifications-data:
+  rabbitmq-data:
+
+configs:
+  registrar_py:
+    file: ../docker/consul/registrar.py
+  internal_guard_conf:
+    file: ../docker/traefik/internal-guard.conf

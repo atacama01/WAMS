@@ -1,3 +1,5 @@
+import socket
+
 from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse
@@ -40,7 +42,10 @@ from offers.services import (
 
 def health(request):
     """Unauthenticated liveness probe used by Docker and load balancers."""
-    return JsonResponse({"status": "ok", "service": "offers"})
+    response = JsonResponse({"status": "ok", "service": "offers"})
+    # Lets the gateway demo show which replica answered the request.
+    response["X-Service-Instance"] = socket.gethostname()
+    return response
 
 
 def _get_caller_company_id(request):

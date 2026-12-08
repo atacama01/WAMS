@@ -1,4 +1,5 @@
 import secrets
+import socket
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
@@ -61,7 +62,10 @@ class ApiPagePagination(PageNumberPagination):
 
 def health(request):
     """Unauthenticated liveness probe used by Docker and load balancers."""
-    return JsonResponse({"status": "ok", "service": "identity"})
+    response = JsonResponse({"status": "ok", "service": "identity"})
+    # Lets the gateway demo show which replica answered the request.
+    response["X-Service-Instance"] = socket.gethostname()
+    return response
 
 
 class UserRegistrationView(APIView):

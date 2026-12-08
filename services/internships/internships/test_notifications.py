@@ -405,7 +405,7 @@ class NotificationEventTests(TemporaryMediaMixin, TestCase):
         )
 
 
-@override_settings(JWT_SIGNING_KEY=TEST_JWT_KEY)
+@override_settings(JWT_SIGNING_KEY=TEST_JWT_KEY, NOTIFICATIONS_TRANSPORT="http")
 class NotificationClientTests(TestCase):
     def test_notify_posts_the_expected_payload(self):
         response = Mock(status_code=201)

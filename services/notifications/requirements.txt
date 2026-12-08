@@ -10,3 +10,4 @@ gunicorn>=23,<24
 # tests. The service itself does not make outbound HTTP calls.
 requests>=2.32,<3
 # cryptography>=42   # uncomment only if Identity & Profiles signs tokens with RS256
+pika>=1.3,<2

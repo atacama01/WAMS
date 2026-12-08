@@ -39,6 +39,7 @@ def _send(internship, *, recipient_user_id, event_key, notification_type, title,
         related_object_type=RELATED_OBJECT_TYPE,
         related_object_id=internship.pk,
         deduplication_key=_key(internship, event_key, _recipient_key(recipient_user_id)),
+        event=event_key.split(":", 1)[0],
     )
 
 

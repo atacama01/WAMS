@@ -15,6 +15,8 @@ import requests
 from django.conf import settings
 from django.db import transaction
 
+from . import event_bus
+
 logger = logging.getLogger(__name__)
 
 
@@ -27,20 +29,18 @@ def notify(
     related_object_id,
     deduplication_key,
     related_object_type="internship",
+    event=None,
 ):
     """
-    POST one notification. Returns True on success, False on any failure.
+    Deliver one notification. Returns True on success, False on any failure.
 
-    The caller supplies who should be notified; the Notifications service owns
-    storage and read state.
+    With ``NOTIFICATIONS_TRANSPORT=amqp`` the payload is published as a domain
+    event for the Notifications worker; otherwise it is posted synchronously to
+    the internal HTTP endpoint.
     """
     if not settings.NOTIFICATIONS_ENABLED:
         return False
 
-    url = (
-        f"{settings.NOTIFICATIONS_BASE_URL.rstrip('/')}"
-        "/api/internal/notifications/"
-    )
     payload = {
         "recipient_user_id": str(recipient_user_id),
         "type": notification_type,
@@ -51,6 +51,17 @@ def notify(
         "deduplication_key": deduplication_key,
     }
 
+    if getattr(settings, "NOTIFICATIONS_TRANSPORT", "http") == "amqp":
+        return event_bus.publish(
+            f"internship.{event or notification_type}",
+            payload,
+            producer="internships",
+        )
+
+    url = (
+        f"{settings.NOTIFICATIONS_BASE_URL.rstrip('/')}"
+        "/api/internal/notifications/"
+    )
     try:
         response = requests.post(
             url,
@@ -85,6 +96,7 @@ def schedule_notifications(
     message,
     related_object_type="internship",
     related_object_id,
+    event=None,
 ):
     """Resolve recipients and send only after the current transaction commits.
 
@@ -119,6 +131,7 @@ def schedule_notifications(
                 related_object_type=related_object_type,
                 related_object_id=related_object_id,
                 deduplication_key=deduplication_key_for(recipient_user_id),
+                event=event or notification_type,
             )
 
     transaction.on_commit(deliver, robust=True)

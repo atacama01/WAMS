@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>STAGELINK — Rapport technique</title>
+<style>
+@page {
+  size: A4;
+  margin: 18mm 16mm 20mm 16mm;
+}
+:root {
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #cbd5e1;
+  --accent: #1d4ed8;
+  --soft: #f1f5f9;
+}
+* { box-sizing: border-box; }
+html { font-size: 11pt; }
+body {
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+  line-height: 1.55;
+  margin: 0 auto;
+  max-width: 190mm;
+}
+h1, h2, h3, h4 { line-height: 1.25; page-break-after: avoid; }
+h1 {
+  font-size: 26pt;
+  margin: 0 0 6pt;
+  color: #0b1c3d;
+  letter-spacing: -0.5pt;
+}
+h1 + h2 {
+  font-size: 15pt;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 0;
+  border: 0;
+  padding: 0;
+}
+h1 + h2 + p {
+  font-size: 11pt;
+  color: var(--muted);
+}
+h2 {
+  font-size: 16pt;
+  margin: 22pt 0 8pt;
+  padding-bottom: 4pt;
+  border-bottom: 1.5pt solid var(--accent);
+  color: #0b1c3d;
+}
+h3 {
+  font-size: 12.5pt;
+  margin: 16pt 0 6pt;
+  color: #12306b;
+}
+h4 { font-size: 11pt; margin: 12pt 0 4pt; }
+p { margin: 0 0 8pt; text-align: justify; }
+ul, ol { margin: 0 0 9pt 0; padding-left: 18pt; }
+li { margin-bottom: 3pt; }
+blockquote {
+  margin: 10pt 0;
+  padding: 7pt 12pt;
+  border-left: 3pt solid var(--accent);
+  background: var(--soft);
+  color: #1e293b;
+}
+blockquote p { margin: 0; }
+code {
+  font-family: "Cascadia Mono", "Consolas", monospace;
+  font-size: 9.2pt;
+  background: #eef2f7;
+  padding: 1pt 3pt;
+  border-radius: 3pt;
+}
+pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 9pt 11pt;
+  border-radius: 6pt;
+  overflow-x: auto;
+  page-break-inside: avoid;
+  font-size: 9pt;
+  line-height: 1.4;
+}
+pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: 9pt;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 9pt 0 12pt;
+  font-size: 9.4pt;
+  page-break-inside: auto;
+}
+thead { display: table-header-group; }
+tr { page-break-inside: avoid; }
+th {
+  text-align: left;
+  background: #e8eefb;
+  color: #0b1c3d;
+  font-weight: 600;
+  padding: 5pt 6pt;
+  border: 0.6pt solid var(--line);
+}
+td {
+  padding: 4.5pt 6pt;
+  border: 0.6pt solid var(--line);
+  vertical-align: top;
+}
+tbody tr:nth-child(even) { background: #f8fafc; }
+img {
+  display: block;
+  max-width: 100%;
+  margin: 10pt auto 12pt;
+  page-break-inside: avoid;
+}
+hr {
+  border: 0;
+  border-top: 0.7pt solid var(--line);
+  margin: 18pt 0;
+}
+a { color: var(--accent); text-decoration: none; }
+strong { color: #0b1c3d; }
+.cover-page { page-break-after: always; }
+</style>
+</head>
+<body>
+
+<div class="cover-page">
+  <p style="margin-top:30mm;font-size:11pt;letter-spacing:.18em;color:#475569">UMBB — FACULTÉ DES SCIENCES — DÉPARTEMENT D'INFORMATIQUE</p>
+  <p style="font-size:12pt;color:#475569">ING4 GL — Semestre 7 — Matière : WAMS</p>
+  <h1 style="font-size:34pt;margin-top:18mm">STAGELINK</h1>
+  <h2 style="border:0;font-size:18pt;color:#1d4ed8;padding:0;margin-top:2mm">
+    Pipeline microservices pour la gestion des stages étudiants
+  </h2>
+  <p style="font-size:13pt;color:#334155;margin-top:4mm">Rapport technique</p>
+  <div style="margin-top:45mm;font-size:11pt;color:#334155">
+    <p><strong>Projet WAMS 2026</strong> — Dépôt Git complet, rapport PDF,
+    présentation et démonstration live.</p>
+    <p>Groupe : <em>à compléter</em></p>
+    <p>Encadrant : <em>à compléter</em></p>
+    <p>Année universitaire 2026/2027</p>
+  </div>
+  <p style="margin-top:30mm;font-size:9pt;color:#64748b">
+    Dépôt : https://github.com/atacama01/WAMS
+  </p>
+</div>
+
+<p><strong>Pipeline microservices pour la gestion des stages étudiants</strong></p>
+<p>Projet WAMS 2026 — ING4 GL, S7, UMBB
+Dépôt : <code>https://github.com/atacama01/WAMS</code></p>
+<hr>
+<h2>Résumé</h2>
+<p>STAGELINK est une plateforme qui relie étudiants, entreprises et universités
+autour du stage : publication d&rsquo;offres, candidatures, décisions, convention,
+suivi, livrables et évaluation. Le système est découpé en cinq services Django
+autonomes, chacun propriétaire de sa base de données, exposant une API REST
+contractuelle. Une passerelle Traefik alimentée par le catalogue Consul forme le
+point d&rsquo;entrée unique et répartit la charge. Les notifications de candidature et
+de stage transitent par RabbitMQ, ce qui découple les transactions métier de la
+livraison des messages. Le déploiement cible est un cluster Docker Swarm de six
+machines — un manager et cinq workers — où chaque microservice est épinglé à un
+serveur distinct par contrainte de placement.</p>
+<p>Ce rapport documente le contexte, les besoins, les choix d&rsquo;architecture, les
+mécanismes asynchrones, la sécurité, le déploiement multi-serveurs et les
+preuves de validation.</p>
+<hr>
+<h2>1. Contexte</h2>
+<h3>1.1 Domaine applicatif</h3>
+<p>La gestion des stages est un processus transverse à trois acteurs :</p>
+<ul>
+<li>l&rsquo;<strong>étudiant</strong> cherche une offre, candidate, suit l&rsquo;avancement, dépose ses
+  livrables et consulte son évaluation ;</li>
+<li>l&rsquo;<strong>entreprise</strong> publie des offres, examine les candidatures, décide, encadre
+  le stagiaire et évalue ;</li>
+<li>l&rsquo;<strong>université</strong> vérifie les conventions, suit les stages, valide les
+  livrables et les notes.</li>
+</ul>
+<p>Dans la plupart des établissements, ce processus reste éclaté entre courriels,
+tableurs et formulaires papier. Les conséquences sont connues : offres
+dupliquées, candidatures perdues, absence de traçabilité, délais de validation,
+et impossibilité de produire des indicateurs fiables.</p>
+<h3>1.2 Problématique</h3>
+<blockquote>
+<p>Comment concevoir une plateforme unique, fiable et évolutive qui couvre tout
+le cycle de vie du stage, tout en garantissant l&rsquo;autonomie des services, la
+traçabilité des décisions et la résilience des notifications ?</p>
+</blockquote>
+<p>La contrainte structurante est double : les données de chaque domaine doivent
+rester cohérentes localement (une candidature ne doit jamais bloquer parce que
+le service de notifications est indisponible), et le système doit pouvoir
+évoluer service par service, y compris sur des serveurs séparés.</p>
+<h3>1.3 Justification du choix</h3>
+<p>Le domaine a été retenu pour quatre raisons :</p>
+<ol>
+<li><strong>Un vrai cycle métier</strong> : plusieurs états, plusieurs acteurs, des règles de
+   gestion (capacité d&rsquo;une offre, réservation de place, annulation) qui
+   justifient un découpage par domaine plutôt qu&rsquo;un monolithe CRUD.</li>
+<li><strong>Des flux asynchrones naturels</strong> : chaque changement d&rsquo;état produit une
+   notification pour un ou plusieurs acteurs — cas d&rsquo;usage canonique d&rsquo;une file
+   de messages.</li>
+<li><strong>Des frontières de données nettes</strong> : offres, candidatures, stages,
+   identités et notifications appartiennent à des équipes et à des cycles de vie
+   différents.</li>
+<li><strong>Un besoin de déploiement réaliste</strong> : le volume de candidatures est
+   irrégulier (pics en début d&rsquo;année) ; la possibilité de répliquer un service
+   et de le placer sur un serveur dédié a une valeur opérationnelle concrète.</li>
+</ol>
+<hr>
+<h2>2. Besoins</h2>
+<h3>2.1 Besoins fonctionnels</h3>
+<table>
+<thead>
+<tr>
+<th>Réf.</th>
+<th>Besoin</th>
+<th>Service</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>F1</td>
+<td>Inscription, connexion, rafraîchissement et révocation de session</td>
+<td><code>identity</code></td>
+</tr>
+<tr>
+<td>F2</td>
+<td>Gestion des profils et de l&rsquo;annuaire (étudiants, entreprises, encadrants)</td>
+<td><code>identity</code></td>
+</tr>
+<tr>
+<td>F3</td>
+<td>Vérification des comptes entreprise par l&rsquo;administration</td>
+<td><code>identity</code></td>
+</tr>
+<tr>
+<td>F4</td>
+<td>Création, modification, publication, clôture et recherche d&rsquo;offres</td>
+<td><code>offers</code></td>
+</tr>
+<tr>
+<td>F5</td>
+<td>Dépôt d&rsquo;une candidature, retrait, historique des états</td>
+<td><code>applications</code></td>
+</tr>
+<tr>
+<td>F6</td>
+<td>Décisions entreprise, université et étudiant</td>
+<td><code>applications</code></td>
+</tr>
+<tr>
+<td>F7</td>
+<td>Création automatique du stage à l&rsquo;acceptation</td>
+<td><code>applications</code> → <code>internships</code></td>
+</tr>
+<tr>
+<td>F8</td>
+<td>Affectation d&rsquo;un encadrant, démarrage, clôture, annulation</td>
+<td><code>internships</code></td>
+</tr>
+<tr>
+<td>F9</td>
+<td>Dépôt, téléchargement, validation et rejet des livrables</td>
+<td><code>internships</code></td>
+</tr>
+<tr>
+<td>F10</td>
+<td>Évaluation finale du stagiaire</td>
+<td><code>internships</code></td>
+</tr>
+<tr>
+<td>F11</td>
+<td>Notifications in-app, compteur de non-lues, marquage lu</td>
+<td><code>notifications</code></td>
+</tr>
+<tr>
+<td>F12</td>
+<td>Préférences de livraison par utilisateur</td>
+<td><code>notifications</code></td>
+</tr>
+<tr>
+<td>F13</td>
+<td>Journalisation des décisions et des transitions</td>
+<td><code>applications</code>, <code>internships</code></td>
+</tr>
+</tbody>
+</table>
+<h3>2.2 Utilisateurs cibles</h3>
+<table>
+<thead>
+<tr>
+<th>Acteur</th>
+<th>Rôle technique</th>
+<th>Actions principales</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Étudiant</td>
+<td><code>student</code></td>
+<td>Chercher une offre, candidater, accepter, déposer des livrables</td>
+</tr>
+<tr>
+<td>Entreprise</td>
+<td><code>company</code></td>
+<td>Publier une offre, examiner, décider, encadrer, évaluer</td>
+</tr>
+<tr>
+<td>Encadrant</td>
+<td><code>supervisor</code></td>
+<td>Suivre le stage, examiner les livrables, noter</td>
+</tr>
+<tr>
+<td>Administration universitaire</td>
+<td><code>university_admin</code></td>
+<td>Vérifier les conventions, suivre les stages, valider</td>
+</tr>
+<tr>
+<td>Administration du site</td>
+<td><code>site_admin</code></td>
+<td>Vérifier les comptes entreprise, administrer les comptes</td>
+</tr>
+</tbody>
+</table>
+<h3>2.3 Contraintes fonctionnelles</h3>
+<ul>
+<li>Une offre publiée ne peut plus être supprimée ; elle peut être clôturée.</li>
+<li>Une candidature suit une machine à états stricte ; une transition interdite
+  renvoie <code>409 Conflict</code>.</li>
+<li>Le nombre de places d&rsquo;une offre est réservé à l&rsquo;acceptation puis consommé à la
+  création du stage ; une annulation libère la place.</li>
+<li>Un étudiant ne peut avoir qu&rsquo;une candidature active par offre.</li>
+<li>L&rsquo;université ne voit que les données de son établissement (isolation tenant).</li>
+<li>Toute décision est horodatée et attribuée à son auteur.</li>
+</ul>
+<h3>2.4 Contraintes techniques</h3>
+<table>
+<thead>
+<tr>
+<th>Contrainte</th>
+<th>Mise en œuvre</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API REST métier</td>
+<td>Django REST Framework, OpenAPI 3 par service</td>
+</tr>
+<tr>
+<td>Authentification dédiée</td>
+<td>service <code>identity</code>, JWT signés, rôles et permissions</td>
+</tr>
+<tr>
+<td>UI web</td>
+<td>React 18 + Vite, servie par nginx</td>
+</tr>
+<tr>
+<td>Asynchrone</td>
+<td>RabbitMQ, exchange topic, retry TTL, DLQ, idempotence</td>
+</tr>
+<tr>
+<td>Découverte</td>
+<td>Consul, une entrée par réplica, checks TCP</td>
+</tr>
+<tr>
+<td>Frontal</td>
+<td>Traefik, routage par préfixe, balance de charge</td>
+</tr>
+<tr>
+<td>Multi-serveurs</td>
+<td>Docker Swarm, 6 nœuds, placement par label</td>
+</tr>
+<tr>
+<td>Traçabilité</td>
+<td>logs structurés, historique des états, journal de livraison</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>3. Architecture</h2>
+<h3>3.1 Vue d&rsquo;ensemble</h3>
+<p><img alt="Architecture STAGELINK" src="architecture.svg"></p>
+<p>Le navigateur n&rsquo;appelle jamais un service directement. Il passe par Traefik,
+qui résout la route <code>/svc/&lt;service&gt;</code> dans le catalogue Consul, retire le préfixe
+et transmet la requête à une instance saine. Le service web React est servi sur
+<code>/</code>. Un routeur prioritaire intercepte <code>/svc/&lt;service&gt;/api/internal/*</code> et
+renvoie <code>404</code> : les endpoints de service à service ne sont pas publics.</p>
+<h3>3.2 Frontières de services</h3>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Propriétaire</th>
+<th>Ne possède pas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>identity</code></td>
+<td>comptes, identifiants, rôles, profils, sessions, annuaire</td>
+<td>contenu des offres, décisions</td>
+</tr>
+<tr>
+<td><code>offers</code></td>
+<td>offres, exigences, visibilité, recherche, capacité</td>
+<td>profils, candidatures</td>
+</tr>
+<tr>
+<td><code>applications</code></td>
+<td>candidatures, historique, décisions, pièces jointes</td>
+<td>contenu d&rsquo;offre, suivi de stage</td>
+</tr>
+<tr>
+<td><code>internships</code></td>
+<td>stages, encadrement, livrables, évaluations</td>
+<td>candidatures, offres</td>
+</tr>
+<tr>
+<td><code>notifications</code></td>
+<td>notifications, tentatives, préférences</td>
+<td>entités métier source</td>
+</tr>
+</tbody>
+</table>
+<p>Chaque service possède sa base PostgreSQL. Aucun service ne lit la base d&rsquo;un
+autre : il appelle son API ou stocke une projection minimale dont il est
+propriétaire.</p>
+<h3>3.3 Flux principaux</h3>
+<ol>
+<li><strong>Connexion</strong> : le client appelle <code>/svc/identity/api/auth/login/</code>, reçoit un
+   access token court et un refresh token. Les autres services vérifient la
+   signature localement avec <code>JWT_SIGNING_KEY</code>.</li>
+<li><strong>Candidature</strong> : l&rsquo;étudiant crée une candidature ; <code>applications</code> vérifie la
+   disponibilité de l&rsquo;offre auprès d&rsquo;<code>offers</code> via
+   <code>/api/internal/offers/&lt;id&gt;/</code>, puis enregistre la candidature.</li>
+<li><strong>Acceptation</strong> : la décision déclenche, dans la même transaction, la
+   réservation de place puis l&rsquo;appel à <code>internships</code>. Après commit, un événement
+   <code>application.confirmed</code> est publié sur RabbitMQ.</li>
+<li><strong>Notification</strong> : le worker consomme l&rsquo;événement, résout le destinataire
+   auprès d&rsquo;<code>identity</code> si nécessaire, et écrit une notification idempotente.</li>
+<li><strong>Suivi</strong> : les transitions de stage publient <code>internship.*</code> ; les livrables
+   et l&rsquo;évaluation sont stockés par <code>internships</code> et notifiés de la même façon.</li>
+</ol>
+<hr>
+<h2>4. Choix technologiques</h2>
+<table>
+<thead>
+<tr>
+<th>Choix</th>
+<th>Alternative écartée</th>
+<th>Justification</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Django + DRF</td>
+<td>FastAPI, Spring Boot</td>
+<td>ORM, migrations, admin et permissions matures ; courbe d&rsquo;apprentissage maîtrisée par l&rsquo;équipe</td>
+</tr>
+<tr>
+<td>PostgreSQL par service</td>
+<td>base unique partagée</td>
+<td>isolation réelle des données, migrations indépendantes, pas de couplage par schéma</td>
+</tr>
+<tr>
+<td>Contrats OpenAPI d&rsquo;abord</td>
+<td>code d&rsquo;abord</td>
+<td>le contrat est la référence ; validation automatique en CI</td>
+</tr>
+<tr>
+<td>RabbitMQ</td>
+<td>Kafka, Redis Streams</td>
+<td>routage par topic, DLX et TTL natifs, exploitation simple, UI de gestion</td>
+</tr>
+<tr>
+<td>Consul</td>
+<td>Eureka, etcd</td>
+<td>catalogue HTTP/DNS, checks de santé, UI, intégration Traefik</td>
+</tr>
+<tr>
+<td>Traefik</td>
+<td>nginx + generation de config</td>
+<td>découverte dynamique du catalogue, aucun rechargement manuel</td>
+</tr>
+<tr>
+<td>Docker Swarm</td>
+<td>Kubernetes</td>
+<td>complexité proportionnée au besoin ; placement par label et overlay natifs</td>
+</tr>
+<tr>
+<td>Vagrant + VirtualBox</td>
+<td>cloud</td>
+<td>reproductible hors ligne, coût nul, six machines réelles</td>
+</tr>
+</tbody>
+</table>
+<p>Les décisions détaillées sont consignées dans <a href="../decisions.md"><code>docs/decisions.md</code></a>,
+en particulier ADR-020 (RabbitMQ), ADR-021 (Consul + Traefik) et ADR-022
+(Swarm).</p>
+<hr>
+<h2>5. Communication asynchrone</h2>
+<h3>5.1 Topologie</h3>
+<pre><code class="language-text">applications ─┐
+              ├─► exchange topic « stagelink.events »
+internships ──┘        │ routing key = &lt;domaine&gt;.&lt;événement&gt;
+                       ├─ application.* ─┐
+                       └─ internship.*  ─┴─► queue « notifications.events »
+                                                  │
+                                                  ▼
+                                        notifications-worker
+                                                  │
+                              échec transitoire ──► retry TTL 10 s ──► retour exchange
+                              message poison    ──► DLQ
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Élément</th>
+<th>Valeur</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exchange</td>
+<td><code>stagelink.events</code>, type <code>topic</code>, durable</td>
+</tr>
+<tr>
+<td>Queue principale</td>
+<td><code>notifications.events</code>, durable, <code>prefetch=10</code></td>
+</tr>
+<tr>
+<td>Retry</td>
+<td><code>notifications.events.retry.&lt;type&gt;</code>, TTL <code>EVENT_RETRY_TTL_MS</code> (10 s)</td>
+</tr>
+<tr>
+<td>DLQ</td>
+<td><code>notifications.events.dlq</code></td>
+</tr>
+<tr>
+<td>Tentatives</td>
+<td><code>EVENT_MAX_RETRIES=3</code></td>
+</tr>
+<tr>
+<td>Contrat</td>
+<td>AsyncAPI 2.6, <a href="../../contracts/events.yaml"><code>contracts/events.yaml</code></a></td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 Enveloppe</h3>
+<pre><code class="language-json">{
+  &quot;event_id&quot;: &quot;0f6e2f7e-2f52-4f4e-9c95-3f8c0c3d6f7a&quot;,
+  &quot;event_type&quot;: &quot;application.confirmed&quot;,
+  &quot;version&quot;: 1,
+  &quot;occurred_at&quot;: &quot;2026-12-07T10:00:00+00:00&quot;,
+  &quot;producer&quot;: &quot;applications&quot;,
+  &quot;payload&quot;: {
+    &quot;recipient_user_id&quot;: &quot;…&quot;,
+    &quot;type&quot;: &quot;application_confirmed&quot;,
+    &quot;title&quot;: &quot;Candidature confirmée&quot;,
+    &quot;message&quot;: &quot;Votre candidature a été confirmée.&quot;,
+    &quot;related_object_type&quot;: &quot;application&quot;,
+    &quot;related_object_id&quot;: &quot;…&quot;,
+    &quot;deduplication_key&quot;: &quot;application:…:confirmed:recipient:…&quot;
+  }
+}
+</code></pre>
+<h3>5.3 Garanties</h3>
+<ul>
+<li><strong>Au moins une fois</strong> : l&rsquo;acquittement intervient après l&rsquo;écriture en base ;
+  un crash avant l&rsquo;ack provoque une redélivrance.</li>
+<li><strong>Idempotence</strong> : <code>Notification.deduplication_key</code> est unique et le worker
+  utilise <code>get_or_create</code> ; une redélivrance renvoie la ligne existante.</li>
+<li><strong>Ordre non garanti</strong> : les événements sont indépendants.</li>
+<li><strong>Messages poison</strong> (JSON invalide, version inconnue, payload invalide) :
+  rejet immédiat vers la DLQ, sans réessai.</li>
+<li><strong>Panne transitoire</strong> (base indisponible, verrou) : republication dans la file
+  de retry, puis retour à l&rsquo;exchange, jusqu&rsquo;à trois fois.</li>
+</ul>
+<h3>5.4 Producteur non bloquant</h3>
+<pre><code class="language-python"># services/applications/applications/notifications_client.py (extrait)
+if settings.NOTIFICATIONS_TRANSPORT == &quot;amqp&quot;:
+    publish_event(event_type, payload)   # confirmations, 2 tentatives, log si échec
+else:
+    _post_internal(payload)              # repli HTTP pour les tests et le dev isolé
+</code></pre>
+<p>La publication a lieu <strong>après</strong> le commit de la transaction métier. Un broker
+indisponible ne peut donc ni annuler ni bloquer une décision métier : l&rsquo;échec
+est journalisé et la transaction reste valide. Le repli HTTP
+(<code>NOTIFICATIONS_TRANSPORT=http</code>) conserve le comportement synchrone d&rsquo;origine
+pour les exécutions sans broker.</p>
+<h3>5.5 Exploitation</h3>
+<pre><code class="language-bash"># UI de gestion
+http://localhost:15672        # stagelink / stagelink
+
+# suivi du worker
+docker compose logs -f notifications-worker
+
+# drainage borné (tests d'intégration)
+docker compose exec notifications-worker \
+  python manage.py consume_events --max-messages 10
+</code></pre>
+<hr>
+<h2>6. Découverte de services et routage</h2>
+<h3>6.1 Consul</h3>
+<p><code>infra/docker/consul/registrar.py</code> interroge l&rsquo;API Docker en lecture seule,
+énumère les conteneurs de chaque service et enregistre <strong>chaque réplica</strong> avec :</p>
+<ul>
+<li>son identifiant stable (<code>&lt;service&gt;-&lt;id_conteneur&gt;</code>) ;</li>
+<li>son adresse IP de conteneur et son port <code>8000</code> ;</li>
+<li>un check de santé <strong>TCP</strong> (un check HTTP échouerait : Django rejette l&rsquo;en-tête
+  <code>Host</code> correspondant à une IP brute) ;</li>
+<li>les tags Traefik : routeur <code>/svc/&lt;service&gt;</code>, service de load balancing, réseau.</li>
+</ul>
+<p>Le registrar supprime les entrées obsolètes et les anciennes entrées nommées
+afin que le catalogue ne contienne que des instances réelles. En Swarm, où le
+socket Docker n&rsquo;est pas monté, il se replie sur l&rsquo;enregistrement DNS du service.</p>
+<h3>6.2 Traefik</h3>
+<ul>
+<li>entrypoint public <code>:80</code> ; tableau de bord <code>:8081</code> ;</li>
+<li>routeur <code>/svc/&lt;service&gt;</code> → service Consul, préfixe retiré ;</li>
+<li>routeur <code>/</code> → conteneur <code>web</code> ;</li>
+<li>routeur prioritaire <code>internal-guard</code> pour <code>/api/internal/</code> → <code>404</code> ;</li>
+<li>journal d&rsquo;accès JSON.</li>
+</ul>
+<h3>6.3 Preuve d&rsquo;équilibrage</h3>
+<p>Deux réplicas <code>offers</code> sont démarrés sans port hôte fixe
+(<code>infra/docker/docker-compose.lb.yml</code>). Chaque service expose son hostname dans
+l&rsquo;en-tête <code>X-Service-Instance</code>, ce qui rend la répartition observable :</p>
+<pre><code class="language-text">Requests distributed across 2 replicas:
+  490dd3963952  -&gt;  10 request(s)
+  a1794e22d9a5  -&gt;  10 request(s)
+
+Proof from Consul:
+  172.18.0.7:8000   (offers-490dd3963952)
+  172.18.0.21:8000  (offers-a1794e22d9a5)
+</code></pre>
+<p>La sortie complète est conservée dans <a href="../lb-proof.txt"><code>docs/lb-proof.txt</code></a> et
+reproductible avec <code>pwsh -File scripts/lb-demo.ps1</code>.</p>
+<hr>
+<h2>7. Sécurité</h2>
+<table>
+<thead>
+<tr>
+<th>Mécanisme</th>
+<th>Détail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mots de passe</td>
+<td>hachage Django (PBKDF2), jamais journalisés</td>
+</tr>
+<tr>
+<td>Jetons</td>
+<td>JWT signés HS256, expiration courte, refresh révocable</td>
+</tr>
+<tr>
+<td>Rôles</td>
+<td><code>student</code>, <code>company</code>, <code>supervisor</code>, <code>university_admin</code>, <code>site_admin</code></td>
+</tr>
+<tr>
+<td>Permissions</td>
+<td>vérification par objet et par tenant dans chaque vue</td>
+</tr>
+<tr>
+<td>Appels internes</td>
+<td>en-tête <code>X-Service-Token</code>, secret partagé, hors du périmètre public</td>
+</tr>
+<tr>
+<td>Périmètre réseau</td>
+<td>seul Traefik est publié ; bases, broker, worker restent internes</td>
+</tr>
+<tr>
+<td>Limitation de débit</td>
+<td>throttling sur login et inscription</td>
+</tr>
+<tr>
+<td>En-têtes</td>
+<td>CORS restreint, CSRF, <code>SECURE_PROXY_SSL_HEADER</code> derrière TLS</td>
+</tr>
+<tr>
+<td>Secrets</td>
+<td>variables d&rsquo;environnement, <code>.env</code> ignoré par Git ; secrets Swarm en production</td>
+</tr>
+<tr>
+<td>Téléversements</td>
+<td>taille maximale, type contrôlé, stockage hors Racine web, téléchargement autorisé</td>
+</tr>
+</tbody>
+</table>
+<p>Le guard interne mérite d&rsquo;être souligné : même si un attaquant connaît le chemin
+<code>/svc/applications/api/internal/...</code>, Traefik répond <code>404</code> avant tout routage
+vers le service. Les appels légitimes passent par le réseau interne
+(<code>http://applications:8000</code>).</p>
+<hr>
+<h2>8. Déploiement multi-serveurs</h2>
+<p><img alt="Topologie Swarm" src="multi-server.svg"></p>
+<h3>8.1 Topologie</h3>
+<table>
+<thead>
+<tr>
+<th>Nœud</th>
+<th>IP</th>
+<th>Héberge</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>manager</td>
+<td><code>192.168.56.10</code></td>
+<td>Traefik, Consul, RabbitMQ, registre, web, guard, bases</td>
+</tr>
+<tr>
+<td>worker1</td>
+<td><code>192.168.56.11</code></td>
+<td><code>identity</code></td>
+</tr>
+<tr>
+<td>worker2</td>
+<td><code>192.168.56.12</code></td>
+<td><code>offers</code></td>
+</tr>
+<tr>
+<td>worker3</td>
+<td><code>192.168.56.13</code></td>
+<td><code>applications</code></td>
+</tr>
+<tr>
+<td>worker4</td>
+<td><code>192.168.56.14</code></td>
+<td><code>internships</code></td>
+</tr>
+<tr>
+<td>worker5</td>
+<td><code>192.168.56.15</code></td>
+<td><code>notifications</code> + worker</td>
+</tr>
+</tbody>
+</table>
+<p>Chaque service porte une contrainte de placement :</p>
+<pre><code class="language-yaml">deploy:
+  placement:
+    constraints: [node.labels.stagelink.role == identity]
+</code></pre>
+<p>Le label est posé par le script de laboratoire. Si le worker dédié tombe, Swarm
+signale <code>no suitable node</code> au lieu de déplacer silencieusement la tâche : la
+contrainte est réelle et vérifiable.</p>
+<h3>8.2 Reproductibilité</h3>
+<pre><code class="language-bash">cd infra/vagrant
+./lab.ps1        # Windows
+./lab.sh         # Linux / macOS
+</code></pre>
+<p>Le script crée les six VM Ubuntu 22.04, installe Docker, initialise le swarm,
+joint et étiquette les workers, puis exécute <code>infra/swarm/deploy.sh</code> sur le
+manager : registre local, construction des six images, publication, déploiement
+et affichage des preuves.</p>
+<h3>8.3 Preuves attendues</h3>
+<pre><code class="language-text">$ docker node ls
+ID       HOSTNAME   STATUS   AVAILABILITY   MANAGER STATUS
+...      manager    Ready    Active         Leader
+...      worker1    Ready    Active
+...      worker2    Ready    Active
+...      worker3    Ready    Active
+...      worker4    Ready    Active
+...      worker5    Ready    Active
+
+$ docker stack ps stagelink --format 'table {{.Name}}\t{{.Node}}\t{{.CurrentState}}'
+stagelink_identity.1              worker1   Running
+stagelink_offers.1                worker2   Running
+stagelink_applications.1          worker3   Running
+stagelink_internships.1           worker4   Running
+stagelink_notifications.1         worker5   Running
+stagelink_notifications-worker.1  worker5   Running
+</code></pre>
+<h3>8.4 Isolation de panne</h3>
+<pre><code class="language-bash">vagrant halt worker2
+vagrant ssh manager -c &quot;docker service ps stagelink_offers&quot;
+# tâche Pending, erreur : no suitable node (scheduling constraints not satisfied)
+</code></pre>
+<p>Cette expérience prouve que le placement n&rsquo;est pas fortuit et que la panne d&rsquo;un
+serveur reste localisée.</p>
+<hr>
+<h2>9. Validation et tests</h2>
+<h3>9.1 Tests unitaires</h3>
+<p>Chaque service dispose de sa suite Django. Les fonctionnalités ajoutées sont
+couvertes :</p>
+<table>
+<thead>
+<tr>
+<th>Suite</th>
+<th>Contenu</th>
+<th>Résultat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>applications</code></td>
+<td>bus d&rsquo;événements, transitions, décisions</td>
+<td>122 tests OK</td>
+</tr>
+<tr>
+<td><code>internships</code></td>
+<td>notifications, flux de stage, livrables</td>
+<td>204 tests OK</td>
+</tr>
+<tr>
+<td><code>notifications</code></td>
+<td>consommateur, retry, DLQ, idempotence</td>
+<td>87 tests OK</td>
+</tr>
+<tr>
+<td><code>identity</code></td>
+<td>authentification, rôles, annuaire</td>
+<td>suite verte</td>
+</tr>
+<tr>
+<td><code>offers</code></td>
+<td>cycle de vie, recherche, capacité</td>
+<td>suite verte</td>
+</tr>
+<tr>
+<td><code>frontend</code></td>
+<td>lint, build, smoke Playwright</td>
+<td>CI verte</td>
+</tr>
+</tbody>
+</table>
+<h3>9.2 Tests d&rsquo;intégration</h3>
+<table>
+<thead>
+<tr>
+<th>Fichier</th>
+<th>Ce qui est vérifié</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tests/integration/test_gateway.py</code></td>
+<td>santé via Traefik, catalogue Consul, guard interne, login via la passerelle</td>
+</tr>
+<tr>
+<td><code>tests/integration/test_async_notifications.py</code></td>
+<td>publication RabbitMQ → worker → notification stockée, idempotence</td>
+</tr>
+<tr>
+<td><code>tests/integration/test_notifications.py</code></td>
+<td>parcours de notification avec attente asynchrone bornée</td>
+</tr>
+</tbody>
+</table>
+<h3>9.3 Preuves manuelles</h3>
+<table>
+<thead>
+<tr>
+<th>Preuve</th>
+<th>Commande</th>
+<th>Résultat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Santé via la passerelle</td>
+<td><code>curl http://localhost/svc/identity/health/</code></td>
+<td><code>200</code>, en-tête <code>X-Service-Instance</code></td>
+</tr>
+<tr>
+<td>Découverte</td>
+<td><code>curl http://localhost:8500/v1/catalog/services</code></td>
+<td>cinq services + <code>web</code></td>
+</tr>
+<tr>
+<td>Checks</td>
+<td><code>curl http://localhost:8500/v1/health/service/offers</code></td>
+<td><code>passing</code></td>
+</tr>
+<tr>
+<td>Guard</td>
+<td><code>curl -i http://localhost/svc/offers/api/internal/offers/x/</code></td>
+<td><code>404</code></td>
+</tr>
+<tr>
+<td>Équilibrage</td>
+<td><code>scripts/lb-demo.ps1</code></td>
+<td>10/10 sur deux réplicas</td>
+</tr>
+<tr>
+<td>Asynchrone</td>
+<td><code>docker compose logs notifications-worker</code></td>
+<td>message consommé, ligne créée</td>
+</tr>
+</tbody>
+</table>
+<h3>9.4 Intégration continue</h3>
+<p><code>.github/workflows/tests.yml</code> exécute à chaque push :</p>
+<ol>
+<li>les tests unitaires des cinq services ;</li>
+<li>la validation des contrats OpenAPI et AsyncAPI ;</li>
+<li>les tests d&rsquo;intégration sur une pile Compose complète ;</li>
+<li>le lint, le build et le smoke test navigateur du frontend.</li>
+</ol>
+<hr>
+<h2>10. Exploitation</h2>
+<ul>
+<li><strong>Santé</strong> : <code>GET /health/</code> sur chaque service, check Docker et check Consul.</li>
+<li><strong>Migrations</strong> : exécutées au démarrage du conteneur, idempotentes.</li>
+<li><strong>Tâches planifiées</strong> : fermeture des offres expirées, rappels de candidature,
+  réconciliation des stages — sidecars toutes les cinq minutes en Compose.</li>
+<li><strong>Sauvegardes</strong> : <code>pg_dump</code> par base + volume des livrables.</li>
+<li><strong>Journaux</strong> : stdout structuré, journal d&rsquo;accès Traefik en JSON.</li>
+<li><strong>Rollback</strong> : redéploiement d&rsquo;un tag d&rsquo;image précédent.</li>
+<li><strong>Production</strong> : TLS sur Traefik, ACL Consul, secrets Swarm, registre
+  authentifié, réplication PostgreSQL.</li>
+</ul>
+<hr>
+<h2>11. Limites et perspectives</h2>
+<table>
+<thead>
+<tr>
+<th>Limite</th>
+<th>Perspective</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Les messages ne sont pas ordonnés</td>
+<td>ajouter une clé de partition si un ordre devient nécessaire</td>
+</tr>
+<tr>
+<td>Perte possible si le broker est indisponible au moment du commit</td>
+<td>boîte d&rsquo;envoi transactionnelle (<em>outbox</em>) et job de réconciliation</td>
+</tr>
+<tr>
+<td>Consul en mode <code>-dev</code> dans le laboratoire</td>
+<td>quorum de trois serveurs avec ACL en production</td>
+</tr>
+<tr>
+<td>Swarm sans TLS sur le registre local</td>
+<td>registre TLS authentifié ou registry managé</td>
+</tr>
+<tr>
+<td>Pas de traçage distribué</td>
+<td>ajouter OpenTelemetry et un identifiant de corrélation</td>
+</tr>
+<tr>
+<td>Métriques limitées</td>
+<td>Prometheus + Grafana sur les services et le broker</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>12. Conclusion</h2>
+<p>STAGELINK couvre l&rsquo;ensemble des contraintes du projet WAMS 2026 : API REST
+métier, service d&rsquo;authentification dédié, interface web, communication
+asynchrone RabbitMQ, découverte Consul, frontal Traefik et déploiement
+multi-serveurs. L&rsquo;architecture sépare clairement les domaines, les données et
+les responsabilités ; les mécanismes asynchrones sont durables, idempotents et
+observables ; le déploiement est reproductible sur six machines et les preuves
+d&rsquo;exécution sont fournies avec le dépôt.</p>
+<p>La matrice de conformité (<a href="../compliance.md"><code>docs/compliance.md</code></a>) relie chaque
+exigence à son implémentation et à sa preuve. Le script de démonstration
+(<a href="../demo-script.md"><code>docs/demo-script.md</code></a>) permet de rejouer le parcours
+complet devant le jury.</p>
+<hr>
+<h2>Annexe A — Inventaire des API</h2>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Principaux endpoints publics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>identity</code></td>
+<td><code>/api/auth/{register,login,refresh,logout}/</code>, <code>/api/users/me/</code>, <code>/api/users/lookup/</code>, <code>/api/admin/companies/{id}/{verify,reject}/</code></td>
+</tr>
+<tr>
+<td><code>offers</code></td>
+<td><code>/api/offers/</code>, <code>/api/offers/{id}/</code>, <code>/api/offers/{id}/{publish,close}/</code></td>
+</tr>
+<tr>
+<td><code>applications</code></td>
+<td><code>/api/applications/</code>, <code>/api/applications/{id}/{history,company-decision,university-decision,student-decision,withdraw}/</code></td>
+</tr>
+<tr>
+<td><code>internships</code></td>
+<td><code>/api/internships/</code>, <code>/api/internships/{id}/{assign-supervisor,start,complete,history,cancellation-requests,submissions,evaluation}/</code></td>
+</tr>
+<tr>
+<td><code>notifications</code></td>
+<td><code>/api/notifications/</code>, <code>/api/notifications/{id}/read/</code>, <code>/api/notifications/read-all/</code>, <code>/api/notifications/unread-count/</code></td>
+</tr>
+</tbody>
+</table>
+<p>Endpoints internes (réseau uniquement) : <code>/api/internal/users/</code>,
+<code>/api/internal/offers/{id}/</code>, <code>/api/internal/offers/{id}/capacity/</code>,
+<code>/api/internal/applications/{id}/release-place/</code>,
+<code>/api/internal/internships/</code>, <code>/api/internal/notifications/</code>.</p>
+<h2>Annexe B — Variables d&rsquo;environnement principales</h2>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Rôle</th>
+<th>Défaut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>JWT_SIGNING_KEY</code></td>
+<td>signature et vérification des jetons</td>
+<td>secret de développement</td>
+</tr>
+<tr>
+<td><code>INTERNAL_SERVICE_TOKEN</code></td>
+<td>appels de service à service</td>
+<td>secret de développement</td>
+</tr>
+<tr>
+<td><code>NOTIFICATIONS_TRANSPORT</code></td>
+<td><code>amqp</code> (défaut Compose) ou <code>http</code></td>
+<td><code>http</code> dans le code</td>
+</tr>
+<tr>
+<td><code>RABBITMQ_URL</code></td>
+<td>connexion AMQP</td>
+<td><code>amqp://stagelink:stagelink@rabbitmq:5672/%2f</code></td>
+</tr>
+<tr>
+<td><code>EVENT_EXCHANGE</code></td>
+<td>exchange topic</td>
+<td><code>stagelink.events</code></td>
+</tr>
+<tr>
+<td><code>EVENT_QUEUE</code></td>
+<td>queue du worker</td>
+<td><code>notifications.events</code></td>
+</tr>
+<tr>
+<td><code>EVENT_MAX_RETRIES</code></td>
+<td>tentatives avant DLQ</td>
+<td><code>3</code></td>
+</tr>
+<tr>
+<td><code>CONSUL_HTTP_ADDR</code></td>
+<td>adresse du registre</td>
+<td><code>http://localhost:8500</code></td>
+</tr>
+<tr>
+<td><code>GATEWAY_BASE_URL</code></td>
+<td>URL publique pour les tests</td>
+<td><code>http://localhost</code></td>
+</tr>
+</tbody>
+</table>
+<h2>Annexe C — Commandes utiles</h2>
+<pre><code class="language-bash"># Pile complète
+docker compose --env-file .env -f infra/docker/docker-compose.yml up -d --build
+
+# Données de démonstration
+docker compose exec identity python manage.py seed_demo
+
+# Tests d'un service
+cd services/notifications &amp;&amp; python manage.py test
+
+# Tests d'intégration
+python -m unittest discover -s tests/integration -v
+
+# Preuve d'équilibrage
+pwsh -File scripts/lb-demo.ps1
+
+# Laboratoire multi-serveurs
+cd infra/vagrant &amp;&amp; ./lab.ps1
+
+# Rapport PDF
+pwsh -File docs/report/build-pdf.ps1
+</code></pre>
+</body>
+</html>

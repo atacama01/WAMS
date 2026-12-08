@@ -1,0 +1,128 @@
+asyncapi: 2.6.0
+
+info:
+  title: STAGELINK Domain Events
+  version: 1.0.0
+  description: |
+    Asynchronous notification flow (WAMS 2.4, ADR-011). Producers publish a
+    durable, versioned envelope to the `stagelink.events` topic exchange. The
+    routing key is the event type. The notifications worker consumes
+    `application.*` and `internship.*`, stores one notification per recipient,
+    and deduplicates on `payload.deduplication_key`.
+
+    The HTTP internal endpoint `POST /api/internal/notifications/` remains
+    available as a synchronous fallback; its body is exactly `payload`.
+
+defaultContentType: application/json
+
+servers:
+  development:
+    url: amqp://stagelink:stagelink@localhost:5672
+    protocol: amqp
+    description: Local RabbitMQ broker (management UI at http://localhost:15672).
+
+channels:
+  application.*:
+    description: Application lifecycle events published by the applications service.
+    subscribe:
+      operationId: onApplicationEvent
+      message:
+        $ref: '#/components/messages/NotificationEvent'
+
+  internship.*:
+    description: Internship lifecycle events published by the internships service.
+    subscribe:
+      operationId: onInternshipEvent
+      message:
+        $ref: '#/components/messages/NotificationEvent'
+
+components:
+  messages:
+    NotificationEvent:
+      name: NotificationEvent
+      title: One notification for one recipient
+      summary: Versioned envelope carrying a notification payload.
+      contentType: application/json
+      payload:
+        type: object
+        required:
+          - event_id
+          - event_type
+          - version
+          - occurred_at
+          - producer
+          - payload
+        properties:
+          event_id:
+            type: string
+            format: uuid
+            description: Unique id of this event delivery attempt.
+          event_type:
+            type: string
+            enum:
+              - application.pending_validation
+              - application.validated
+              - application.rejected_by_university
+              - application.student_decision
+              - application.confirmed
+              - application.withdrawn
+              - internship.created
+              - internship.supervisor_assigned
+              - internship.cancellation_requested
+              - internship.cancellation_approved
+              - internship.cancellation_rejected
+              - internship.submission_reviewed
+              - internship.evaluation_published
+          version:
+            type: integer
+            enum: [1]
+          occurred_at:
+            type: string
+            format: date-time
+          producer:
+            type: string
+            enum: [applications, internships]
+          payload:
+            $ref: '#/components/schemas/NotificationPayload'
+
+  schemas:
+    NotificationPayload:
+      type: object
+      required:
+        - recipient_user_id
+        - type
+        - title
+        - message
+        - related_object_type
+        - related_object_id
+        - deduplication_key
+      properties:
+        recipient_user_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: Notification type shown by the web client.
+        title:
+          type: string
+        message:
+          type: string
+        related_object_type:
+          type: string
+          enum: [application, internship]
+        related_object_id:
+          type: string
+          format: uuid
+        deduplication_key:
+          type: string
+          description: |
+            Stable across retries. The notifications service has a unique
+            constraint on this column, so redelivery is idempotent.
+
+    ErrorEnvelope:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string

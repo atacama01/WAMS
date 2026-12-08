@@ -1,3 +1,5 @@
+import socket
+
 from django.http import JsonResponse
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
@@ -41,7 +43,10 @@ from .services import (
 
 def health(request):
     """Unauthenticated liveness probe used by Docker and load balancers."""
-    return JsonResponse({"status": "ok", "service": "applications"})
+    response = JsonResponse({"status": "ok", "service": "applications"})
+    # Lets the gateway demo show which replica answered the request.
+    response["X-Service-Instance"] = socket.gethostname()
+    return response
 
 
 def visible_applications_for(user):

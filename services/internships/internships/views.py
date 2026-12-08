@@ -1,3 +1,5 @@
+import socket
+
 from django.http import FileResponse, JsonResponse
 from rest_framework import generics, status as http_status
 from rest_framework.generics import get_object_or_404
@@ -53,7 +55,10 @@ from .services import (
 
 def health(request):
     """Unauthenticated liveness probe used by Docker and load balancers."""
-    return JsonResponse({"status": "ok", "service": "internships"})
+    response = JsonResponse({"status": "ok", "service": "internships"})
+    # Lets the gateway demo show which replica answered the request.
+    response["X-Service-Instance"] = socket.gethostname()
+    return response
 
 
 class InternshipCreateView(APIView):

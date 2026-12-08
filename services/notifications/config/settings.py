@@ -127,6 +127,22 @@ NOTIFICATION_HARD_RETENTION_DAYS = env.int(
     "NOTIFICATION_HARD_RETENTION_DAYS", default=365
 )
 
+# RabbitMQ consumer for domain events (ADR-011). The worker started by Compose
+# runs `manage.py consume_events`; the HTTP internal endpoint remains available
+# for synchronous callers.
+RABBITMQ_URL = env(
+    "RABBITMQ_URL",
+    default="amqp://stagelink:stagelink@localhost:5672/%2F",
+)
+EVENT_EXCHANGE = env("EVENT_EXCHANGE", default="stagelink.events")
+EVENT_QUEUE = env("EVENT_QUEUE", default="notifications.events")
+EVENT_DLX = env("EVENT_DLX", default="stagelink.events.dlx")
+EVENT_DLQ = env("EVENT_DLQ", default="notifications.events.dlq")
+EVENT_RETRY_QUEUE = env("EVENT_RETRY_QUEUE", default="notifications.events.retry")
+EVENT_RETRY_TTL_MS = env.int("EVENT_RETRY_TTL_MS", default=10000)
+EVENT_MAX_RETRIES = env.int("EVENT_MAX_RETRIES", default=3)
+EVENT_PREFETCH = env.int("EVENT_PREFETCH", default=10)
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "api.authentication.JWTAuthentication",

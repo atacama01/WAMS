@@ -23,11 +23,12 @@ single-page application that consumes the contracts through `/svc/<service>/`.
 
 ```text
 services/    Django services, one database per service
-contracts/   OpenAPI descriptions, one per service
-frontend/    Web client (placeholder)
+contracts/   OpenAPI descriptions, one per service + AsyncAPI events
+frontend/    React 18 web client
 tests/       Cross-service integration, end-to-end tests and fixtures
-infra/       Local infrastructure, currently Docker Compose
-docs/        Architecture, conventions, workflows and decisions
+infra/       Docker Compose stack, Swarm stack and Vagrant multi-server lab
+scripts/     Operational scripts (load-balancing proof, …)
+docs/        Architecture, report, slides, demo script, decisions
 ```
 
 ## Quick start
@@ -38,15 +39,20 @@ cp .env.example .env
 docker compose --env-file .env -f infra/docker/docker-compose.yml up --build
 ```
 
-Once the containers are healthy, every service exposes a health endpoint:
+Once the containers are healthy, the public entry point is Traefik on port 80:
 
 ```bash
-curl http://localhost:8001/health/
-curl http://localhost:8002/health/
-curl http://localhost:8003/health/
-curl http://localhost:8004/health/
-curl http://localhost:8005/health/
+curl http://localhost/svc/identity/health/
+curl http://localhost/svc/offers/health/
+curl http://localhost/svc/applications/health/
+curl http://localhost/svc/internships/health/
+curl http://localhost/svc/notifications/health/
 ```
+
+Each service also keeps its direct port for debugging (`8001`–`8005`), and the
+web client is served at `http://localhost/`. The control planes are available at
+`http://localhost:8500/ui` (Consul), `http://localhost:15672` (RabbitMQ,
+`stagelink`/`stagelink`) and `http://localhost:8081` (Traefik dashboard).
 
 To run a single service without Docker:
 
@@ -73,6 +79,32 @@ All demo accounts use the password `StagelinkDemo!2026`; see
 See [`docs/setup.md`](docs/setup.md) for prerequisites and troubleshooting, and
 [`docs/deployment.md`](docs/deployment.md) for production TLS, secrets,
 backups, schedulers and the security checklist.
+
+## WAMS 2026 — microservices pipeline
+
+The repository fulfils the WAMS 2026 requirements end to end:
+
+| Requirement | Implementation | Evidence |
+| --- | --- | --- |
+| REST business API + authentication service | five Django services, `identity` issues JWTs | [`docs/architecture.md`](docs/architecture.md) |
+| Web UI/UX | React 18 client behind Traefik | `frontend/`, CI smoke test |
+| Asynchronous communication (RabbitMQ) | topic exchange, TTL retry, DLQ, idempotent worker | [`docs/async-events.md`](docs/async-events.md) |
+| Service registry (Consul) | per-replica registration with TCP checks | [`docs/multi-server.md`](docs/multi-server.md) |
+| Reverse proxy / load balancer (Traefik) | `/svc/<service>` routing, internal guard, balancing | [`docs/lb-proof.txt`](docs/lb-proof.txt) |
+| Multi-server deployment | Docker Swarm, one microservice per node | [`infra/swarm/`](infra/swarm), [`infra/vagrant/`](infra/vagrant) |
+
+Deliverables:
+
+- [`docs/compliance.md`](docs/compliance.md) — requirement ↔ implementation matrix.
+- [`docs/report/rapport-technique.pdf`](docs/report/rapport-technique.pdf) — technical report.
+- [`docs/presentation/slides.pdf`](docs/presentation/slides.pdf) — slides (Marp source in `docs/presentation/slides.md`).
+- [`docs/demo-script.md`](docs/demo-script.md) — 12–15 minute live demo.
+
+The Swarm lab creates one manager and five workers, pins each microservice to its
+own server with a node label, and prints the placement evidence. See
+[`docs/multi-server.md`](docs/multi-server.md) for the topology and the
+reproduction steps. `scripts/lb-demo.ps1` (or `.sh`) proves load balancing across
+two replicas.
 
 ## Development
 

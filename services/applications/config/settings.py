@@ -155,6 +155,17 @@ NOTIFICATIONS_BASE_URL = env(
 NOTIFICATIONS_TIMEOUT_SECONDS = env.float("NOTIFICATIONS_TIMEOUT_SECONDS", default=5.0)
 NOTIFICATIONS_MAX_ATTEMPTS = env.int("NOTIFICATIONS_MAX_ATTEMPTS", default=3)
 
+# Transport used to hand notification events to the Notifications service
+# (ADR-011). Compose sets "amqp": messages are published to RabbitMQ and stored
+# by the notifications worker. "http" keeps the synchronous fallback used by
+# standalone runs and unit tests, where no broker is available.
+NOTIFICATIONS_TRANSPORT = env("NOTIFICATIONS_TRANSPORT", default="http")
+RABBITMQ_URL = env(
+    "RABBITMQ_URL",
+    default="amqp://stagelink:stagelink@localhost:5672/%2F",
+)
+EVENT_EXCHANGE = env("EVENT_EXCHANGE", default="stagelink.events")
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True

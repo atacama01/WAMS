@@ -102,13 +102,14 @@ jobs:
           python-version: "3.12"
 
       - name: Install OpenAPI validator
-        run: pip install openapi-spec-validator
+        run: pip install openapi-spec-validator pyyaml
 
       - name: Validate every contract
         run: |
           python - <<'PY'
           import glob
 
+          import yaml
           from openapi_spec_validator import validate
           from openapi_spec_validator.readers import read_from_filename
 
@@ -117,6 +118,21 @@ jobs:
               raise SystemExit("No contracts found")
 
           for path in paths:
+              with open(path, encoding="utf-8") as handle:
+                  document = yaml.safe_load(handle)
+
+              if "asyncapi" in document:
+                  # AsyncAPI is not OpenAPI: validate the parts this project
+                  # relies on instead of running the OpenAPI validator.
+                  assert document["asyncapi"].startswith("2."), path
+                  assert "channels" in document, path
+                  message = document["components"]["messages"]["NotificationEvent"]
+                  schema = message["payload"]
+                  for field in ("event_id", "event_type", "version", "payload"):
+                      assert field in schema["properties"], (path, field)
+                  print(f"{path}: OK (AsyncAPI {document['asyncapi']})")
+                  continue
+
               spec, _ = read_from_filename(path)
               validate(spec)
               print(f"{path}: OK")
@@ -125,7 +141,7 @@ jobs:
   integration-tests:
     name: Integration tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     env:
       DJANGO_SECRET_KEY: ci-only-django-secret-key-for-integration-0123456789
@@ -146,6 +162,9 @@ jobs:
       APPLICATIONS_BASE_URL: http://localhost:8003
       INTERNSHIPS_BASE_URL: http://localhost:8004
       NOTIFICATIONS_BASE_URL: http://localhost:8005
+      GATEWAY_BASE_URL: http://localhost
+      CONSUL_BASE_URL: http://localhost:8500
+      RABBITMQ_URL: amqp://stagelink:stagelink@localhost:5672/%2f
 
     steps:
       - name: Check out repository
@@ -165,18 +184,22 @@ jobs:
         run: >-
           docker compose -f infra/docker/docker-compose.yml up -d --build
           identity offers applications internships notifications
+          rabbitmq notifications-worker
+          consul consul-registrar traefik internal-guard web
 
       - name: Wait for services
         run: |
           set -euo pipefail
           for url in \
-            http://localhost:8001 \
-            http://localhost:8002 \
-            http://localhost:8003 \
-            http://localhost:8004 \
-            http://localhost:8005; do
+            http://localhost/ \
+            http://localhost:8001/health/ \
+            http://localhost:8002/health/ \
+            http://localhost:8003/health/ \
+            http://localhost:8004/health/ \
+            http://localhost:8005/health/ \
+            http://localhost:8500/v1/status/leader; do
             for attempt in $(seq 1 60); do
-              if curl --fail --silent "$url/health/" > /dev/null 2>&1; then
+              if curl --fail --silent "$url" > /dev/null 2>&1; then
                 echo "$url is ready"
                 break
               fi
@@ -249,6 +272,8 @@ jobs:
       SECURE_SSL_REDIRECT: "false"
       JWT_SIGNING_KEY: ci-only-user-jwt-signing-key-for-web-smoke-0123456789
       INTERNAL_SERVICE_TOKEN: test-service-token
+      # The smoke stack does not run RabbitMQ; keep the synchronous fallback.
+      NOTIFICATIONS_TRANSPORT: http
 
     steps:
       - name: Check out repository

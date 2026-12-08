@@ -117,63 +117,54 @@ Deployment order for a first install:
 For later releases the order is not critical, but deploy Identity and the
 services that verify its token format together whenever the JWT settings change.
 
-## 4. Reverse proxy and TLS
+## 4. Reverse proxy, discovery and TLS
 
-Terminate TLS at the proxy and forward only public routes. Example nginx
-fragment:
+Traefik is the front door and load balancer; Consul is the registry. Both are
+part of the Compose stack and of the Swarm stack.
 
-```nginx
-upstream identity      { server identity:8000; }
-upstream offers        { server offers:8000; }
-upstream applications  { server applications:8000; }
-upstream internships   { server internships:8000; }
-upstream notifications { server notifications:8000; }
+- **Consul** (`:8500`, UI at `/ui`) stores every instance. In Compose,
+  `infra/docker/consul/registrar.py` asks the Docker API for the containers of
+  each service and registers every replica with its IP and a TCP health check.
+  In Swarm it falls back to DNS registration (one task per service).
+- **Traefik** (`:80`, dashboard `:8081`) reads the Consul catalog. It routes
+  `/svc/<service>` to the healthy instances, strips the prefix, and balances
+  across replicas. `/` goes to the web client.
+- **Internal guard.** A high-priority router sends
+  `/svc/<service>/api/internal/*` to an nginx that answers `404`, so
+  service-to-service endpoints never leave the network.
 
-server {
-    listen 443 ssl http2;
-    server_name api.example.com;
-
-    ssl_certificate     /etc/letsencrypt/live/api.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/api.example.com/privkey.pem;
-
-    client_max_body_size 12m;   # Internships submissions default to 10 MiB.
-
-    proxy_set_header Host              $host;
-    proxy_set_header X-Real-IP         $remote_addr;
-    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-
-    location /api/auth/            { proxy_pass http://identity; }
-    location /api/users/           { proxy_pass http://identity; }
-    location /api/companies/       { proxy_pass http://identity; }
-    location /api/admin/           { proxy_pass http://identity; }
-    location /api/offers/          { proxy_pass http://offers; }
-    location /api/applications/    { proxy_pass http://applications; }
-    location /api/internships/     { proxy_pass http://internships; }
-    location /api/notifications/   { proxy_pass http://notifications; }
-
-    # Internal service-to-service routes are never public.
-    location /api/internal/ { return 404; }
-}
-
-server {
-    listen 80;
-    server_name api.example.com;
-    return 301 https://$host$request_uri;
-}
+```bash
+curl http://localhost/svc/offers/health/
+curl -H "X-Service-Token: $INTERNAL_SERVICE_TOKEN" \
+  http://offers:8000/api/internal/offers/<id>/   # in-network only
+curl -i http://localhost/svc/offers/api/internal/offers/<id>/  # 404
 ```
 
-If all services share one hostname, route by path as above. If each service has
-its own hostname, create one server block per service and set
-`DJANGO_ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` accordingly.
+For TLS in production, add a `websecure` entrypoint and a certificate resolver
+to the Traefik command:
+
+```yaml
+- "--entrypoints.websecure.address=:443"
+- "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+- "--certificatesresolvers.le.acme.email=ops@example.com"
+- "--certificatesresolvers.le.acme.storage=/letsencrypt/acme.json"
+- "--certificatesresolvers.le.acme.tlschallenge=true"
+```
+
+and add `traefik.http.routers.<service>.tls.certresolver=le` to each service's
+tags in `infra/docker/consul/registrar.py`. Terminate TLS at Traefik, keep
+`SECURE_PROXY_SSL_HEADER` enabled and keep the internal routes behind the
+guard.
 
 Health checks are unauthenticated:
 
 ```bash
-curl -fsS https://api.example.com/health/
+curl -fsS http://localhost/svc/identity/health/
 ```
 
-Each service returns `{"status": "ok", "service": "<name>"}` on its own port.
+Each service returns `{"status": "ok", "service": "<name>"}` and sets
+`X-Service-Instance` to its container hostname, which makes load balancing
+visible. See [`multi-server.md`](multi-server.md) for the Swarm deployment.
 
 ## 5. Scheduled commands
 

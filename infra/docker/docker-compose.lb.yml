@@ -1,0 +1,15 @@
+# Load-balancing demo override (WAMS 2.6).
+#
+# The base Compose file publishes a fixed host port for every service so it can
+# be debugged directly. A fixed port cannot be bound twice, so `--scale` fails.
+# This override drops the published port for `offers`: the only way in is then
+# Traefik, which balances across the replicas discovered in Consul.
+#
+# Usage (see scripts/lb-demo.ps1 / scripts/lb-demo.sh):
+#   docker compose -f infra/docker/docker-compose.yml \
+#                  -f infra/docker/docker-compose.lb.yml \
+#                  up -d --scale offers=2 offers
+
+services:
+  offers:
+    ports: !reset []

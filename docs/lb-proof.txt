@@ -1,0 +1,16 @@
+Starting two offers replicas behind Traefik...
+ Container stagelink-offers-1 Running 
+ Container stagelink-offers-2 Running 
+ Container stagelink-db-offers-1 Running 
+ Container stagelink-db-offers-1 Waiting 
+ Container stagelink-db-offers-1 Healthy 
+
+Requests distributed across 2 replicas:
+  490dd3963952  ->  10 request(s)
+  a1794e22d9a5  ->  10 request(s)
+
+Proof from Consul:
+  172.18.0.7:8000  (offers-490dd3963952)
+  172.18.0.21:8000  (offers-a1794e22d9a5)
+
+Both replicas served traffic: load balancing is active.

@@ -13,6 +13,8 @@ import requests
 from django.conf import settings
 from django.db import transaction
 
+from . import event_bus
+
 logger = logging.getLogger(__name__)
 
 SUCCESS_STATUSES = frozenset({200, 201})
@@ -49,12 +51,26 @@ def _should_retry(exc):
     return isinstance(exc, (requests.Timeout, requests.ConnectionError))
 
 
-def send(payload):
-    """Deliver one notification. Returns True on success, never raises."""
+def send(payload, *, event=None):
+    """Deliver one notification. Returns True on success, never raises.
+
+    With ``NOTIFICATIONS_TRANSPORT=amqp`` (the Compose default) the payload is
+    published as a domain event and the Notifications worker stores it. The HTTP
+    path remains available as a synchronous fallback for local development and
+    standalone runs.
+    """
+
+    if not settings.NOTIFICATIONS_ENABLED:
+        logger.debug("Notifications disabled; skipping %s", payload["deduplication_key"])
+        return False
+
+    if getattr(settings, "NOTIFICATIONS_TRANSPORT", "http") == "amqp":
+        routing_key = f"application.{event or 'notification'}"
+        return event_bus.publish(routing_key, payload, producer="applications")
 
     token = settings.INTERNAL_SERVICE_TOKEN
-    if not settings.NOTIFICATIONS_ENABLED or not token:
-        logger.debug("Notifications disabled or unconfigured; skipping %s", payload["deduplication_key"])
+    if not token:
+        logger.debug("Notifications unconfigured; skipping %s", payload["deduplication_key"])
         return False
 
     url = f"{settings.NOTIFICATIONS_BASE_URL.rstrip('/')}/api/internal/notifications/"
@@ -140,7 +156,7 @@ def notify_on_commit(
             related_object_id, event, recipient_user_id
         ),
     )
-    transaction.on_commit(lambda: send(payload), robust=True)
+    transaction.on_commit(lambda: send(payload, event=event), robust=True)
 
 
 def notify_recipients_on_commit(
@@ -188,6 +204,6 @@ def notify_recipients_on_commit(
                     related_object_id, event, recipient_user_id
                 ),
             )
-            send(payload)
+            send(payload, event=event)
 
     transaction.on_commit(deliver, robust=True)

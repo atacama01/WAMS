@@ -15,6 +15,12 @@ x-service-environment: &service-environment
   JWT_SIGNING_KEY: "${JWT_SIGNING_KEY:-dev-only-user-jwt-signing-key-change-me-0123456789}"
   INTERNAL_SERVICE_TOKEN: "${INTERNAL_SERVICE_TOKEN:-dev-only-internal-service-token-change-me}"
 
+  # Event-driven notifications (ADR-011). Compose publishes domain events to
+  # RabbitMQ; standalone runs default to the synchronous HTTP fallback.
+  NOTIFICATIONS_TRANSPORT: "${NOTIFICATIONS_TRANSPORT:-amqp}"
+  RABBITMQ_URL: "amqp://${RABBITMQ_USER:-stagelink}:${RABBITMQ_PASSWORD:-stagelink}@rabbitmq:5672/%2f"
+  EVENT_EXCHANGE: "${EVENT_EXCHANGE:-stagelink.events}"
+
   # All containers use PostgreSQL in Compose. Each service still has its own
   # database, created by its dedicated db-<service> container.
   DB_ENGINE: django.db.backends.postgresql
@@ -292,11 +298,117 @@ services:
       notifications:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Messaging, discovery and edge routing (WAMS section 2.4-2.6)
+  # ---------------------------------------------------------------------------
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER:-stagelink}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASSWORD:-stagelink}"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  # Separate consumer process: a slow notification write never blocks an API.
+  notifications-worker:
+    build:
+      context: ../../services/notifications
+    command: ["python", "manage.py", "consume_events"]
+    environment:
+      <<: *service-environment
+      DB_NAME: notifications
+      DB_HOST: db-notifications
+    depends_on:
+      db-notifications:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "consume_events", "--check"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  consul:
+    image: hashicorp/consul:1.20
+    command: ["agent", "-dev", "-ui", "-client=0.0.0.0", "-log-level=warn"]
+    ports:
+      - "8500:8500"
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Registers every service in Consul with its Traefik tags and HTTP health
+  # check. Replaces gliderlabs/registrator, whose v1 image manifest is refused
+  # by containerd 2.1+.
+  consul-registrar:
+    image: python:3.12-slim
+    command: ["python", "/app/registrar.py"]
+    volumes:
+      - ./consul/registrar.py:/app/registrar.py:ro
+      # Read-only access is enough: the registrar only lists and inspects
+      # containers to discover every replica, including scaled ones.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      CONSUL_URL: "http://consul:8500"
+      REGISTRAR_INTERVAL_SECONDS: "30"
+      DOCKER_SOCKET: "/var/run/docker.sock"
+    depends_on:
+      consul:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Front door: /svc/<service> is routed to the discovered instances and
+  # balanced across replicas. Dashboard on http://localhost:8081 (local only).
+  traefik:
+    image: traefik:v3.1
+    command:
+      - "--entrypoints.web.address=:80"
+      - "--providers.consulcatalog=true"
+      - "--providers.consulcatalog.endpoint.address=http://consul:8500"
+      - "--providers.consulcatalog.exposedByDefault=false"
+      - "--api.dashboard=true"
+      - "--api.insecure=true"
+      - "--accesslog=true"
+      - "--accesslog.format=json"
+      - "--log.level=INFO"
+    ports:
+      - "80:80"
+      - "8081:8080"
+    depends_on:
+      consul:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Traefik must never forward /svc/<service>/api/internal/* to a service.
+  # A tiny nginx answers 404 on a higher-priority router.
+  internal-guard:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./traefik/internal-guard.conf:/etc/nginx/conf.d/default.conf:ro
     restart: unless-stopped
 
 volumes:
@@ -306,3 +418,4 @@ volumes:
   internships-data:
   internships-media:
   notifications-data:
+  rabbitmq-data:

@@ -166,6 +166,15 @@ NOTIFICATIONS_TIMEOUT_SECONDS = env.float(
 )
 NOTIFICATIONS_ENABLED = env.bool("NOTIFICATIONS_ENABLED", default=True)
 
+# Transport used to hand notification events to the Notifications service
+# (ADR-011). Compose sets "amqp"; "http" is the standalone/unit-test fallback.
+NOTIFICATIONS_TRANSPORT = env("NOTIFICATIONS_TRANSPORT", default="http")
+RABBITMQ_URL = env(
+    "RABBITMQ_URL",
+    default="amqp://stagelink:stagelink@localhost:5672/%2F",
+)
+EVENT_EXCHANGE = env("EVENT_EXCHANGE", default="stagelink.events")
+
 # Applications service, used to release a reserved place after an approved
 # cancellation. The call is retried by the release_cancelled_places command.
 APPLICATIONS_BASE_URL = env(

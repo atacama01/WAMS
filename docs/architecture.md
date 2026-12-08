@@ -8,24 +8,37 @@ other, but they never read another service's database.
 
 ```mermaid
 flowchart LR
-    Browser[Web client] --> Identity[Identity :8001]
-    Browser --> Offers[Offers :8002]
-    Browser --> Applications[Applications :8003]
-    Browser --> Internships[Internships :8004]
-    Browser --> Notifications[Notifications :8005]
+    Browser[Web client] --> Traefik[Traefik :80]
+    Traefik --> Web[web :3000/80]
+    Traefik --> Identity[Identity :8001]
+    Traefik --> Offers[Offers :8002]
+    Traefik --> Applications[Applications :8003]
+    Traefik --> Internships[Internships :8004]
+    Traefik --> Notifications[Notifications :8005]
+
+    Consul[(Consul :8500)] -.-> Traefik
+    Consul -. registers .- Identity
+    Consul -. registers .- Offers
+    Consul -. registers .- Applications
+    Consul -. registers .- Internships
+    Consul -. registers .- Notifications
 
     Applications -->|offer and candidate data| Offers
     Applications -->|candidate identity and admin directory| Identity
     Applications -->|internship creation| Internships
-    Applications -->|application events| Notifications
+    Applications -->|application events| RabbitMQ[(RabbitMQ)]
     Internships -->|participant data and admin directory| Identity
     Internships -->|place release after cancellation| Applications
-    Internships -->|internship events| Notifications
+    Internships -->|internship events| RabbitMQ
+    RabbitMQ --> Worker[notifications-worker]
+    Worker --> Notifications
     Notifications -->|delivery target data| Identity
 ```
 
-The diagram shows the direction of calls. Applications and Internships also
-notify the Notifications service after their business transaction commits.
+Traefik is the only public entry point. It reads the service catalog from
+Consul (fed by `infra/docker/consul/registrar.py`), strips the `/svc/<service>`
+prefix, and load-balances across replicas. The services, their databases, the
+broker and the worker stay on the internal Docker network.
 
 ## Service boundaries
 
@@ -46,11 +59,29 @@ whole foreign model is not allowed.
 - **Synchronous:** REST over HTTP using the contracts in `contracts/`. Calls
   have short timeouts, retries only for idempotent operations, and degrade
   gracefully when a dependency is unavailable.
-- **Asynchronous:** Domain events are the planned mechanism for notifications
-  and other side effects. Events must be versioned and idempotent to consume.
-  The message broker is not part of the initial scaffold. Until it exists,
-  internships emits best-effort notifications with `transaction.on_commit` and
-  retries failed place releases with a management command; see ADR-010.
+- **Asynchronous:** Applications and Internships publish versioned domain
+  events to RabbitMQ after the business transaction commits. The
+  `notifications-worker` consumes `application.*` and `internship.*` and stores
+  notifications idempotently. Invalid messages are dead-lettered; transient
+  failures are retried through a TTL queue. See
+  [`async-events.md`](async-events.md) and
+  [`contracts/events.yaml`](../contracts/events.yaml) (AsyncAPI 2.6).
+  `NOTIFICATIONS_TRANSPORT=http` keeps the original synchronous internal
+  endpoint as a fallback for standalone runs and unit tests.
+
+## Service discovery and routing
+
+- **Consul** is the registry. `infra/docker/consul/registrar.py` registers each
+  service with its health check and Traefik tags. Consul also exposes a UI on
+  port 8500 and an HTTP/DNS catalog.
+- **Traefik** is the front door and load balancer on port 80. It discovers
+  instances from the Consul catalog and strips the `/svc/<service>` prefix.
+  Requests under `/svc/<service>/api/internal/` are answered with 404 by the
+  `internal-guard` service, so internal endpoints never leave the network.
+- **Multi-server:** `infra/swarm/` deploys the same services as a Docker Swarm
+  stack with placement constraints (one microservice per node). The Vagrant lab
+  in `infra/vagrant/` reproduces it on six virtual machines. See
+  [`multi-server.md`](multi-server.md).
 
 ## Data
 

@@ -584,3 +584,79 @@ Identity is a hard dependency for scoped reads; an outage degrades to `503`
 rather than leaking data. Notifications are skipped during an outage, as
 recorded in ADR-013. Existing accounts with a blank institution must be
 corrected before they can use the university portal.
+
+---
+
+## ADR-020: RabbitMQ for the notification flow
+
+**Status:** accepted
+**Date:** 2026-12-07
+
+**Context:** WAMS requires at least one asynchronous flow over a message queue.
+Notifications were sent synchronously over HTTP after commit, so a slow
+Notifications service extended request latency and a broker/queue was absent
+from the architecture.
+
+**Decision:** Applications and Internships publish versioned domain events to
+a durable topic exchange (`stagelink.events`) after commit. A separate
+`notifications-worker` consumes `application.*` and `internship.*`, stores one
+notification per recipient, and deduplicates on `deduplication_key`. Poison
+messages go to a dead-letter queue; transient failures use a TTL retry queue
+(max 3 attempts). `NOTIFICATIONS_TRANSPORT=http` keeps the synchronous internal
+endpoint for standalone runs and unit tests. The event contract is
+`contracts/events.yaml` (AsyncAPI 2.6).
+
+**Consequences:** Notification writes no longer block API responses and a
+worker restart drains the durable queue. Delivery is at-least-once and
+idempotent, not ordered. Publishers keep a two-attempt best-effort policy: a
+broker outage is logged and does not roll back the business transaction.
+RabbitMQ becomes part of the runtime topology and the CI integration stack.
+
+---
+
+## ADR-021: Consul for discovery, Traefik at the edge
+
+**Status:** accepted
+**Date:** 2026-12-07
+
+**Context:** WAMS requires a service registry and a reverse proxy/load
+balancer. The web container's nginx was the only entry point and hard-coded
+upstream hostnames, so scaling a service required editing nginx.
+
+**Decision:** Consul is the registry. `infra/docker/consul/registrar.py`
+registers each service with an HTTP health check and `traefik.*` tags. Traefik
+v3 reads the Consul catalog, routes `/svc/<service>` to the healthy instances
+with prefix stripping, and balances across replicas. `/` is routed to the web
+container. A high-priority router sends `/svc/<service>/api/internal/*` to an
+`internal-guard` nginx that answers 404. The nginx inside `web` remains only as
+a static SPA server.
+
+**Consequences:** Adding or scaling a service no longer requires a proxy edit:
+register it and Traefik picks it up. The `registrator` image was rejected by
+containerd 2.1 (manifest v1), so a stdlib Python sidecar performs registration.
+Consul runs in `-dev` mode locally; production uses ACLs and a server quorum.
+
+---
+
+## ADR-022: Multi-server deployment with Docker Swarm
+
+**Status:** accepted
+**Date:** 2026-12-07
+
+**Context:** WAMS requires each microservice to run on a distinct server and a
+proof of the multi-server deployment. A single-host Compose file cannot satisfy
+that proof.
+
+**Decision:** Deploy the stack with Docker Swarm. Each microservice carries a
+`deploy.placement.constraints` rule pinning it to a node label
+(`stagelink.role==identity`, `==offers`, ...). The manager hosts Traefik,
+Consul, RabbitMQ and the databases; the five workers each host one
+microservice. `infra/swarm/bootstrap.ps1|sh` initialises the swarm, labels the
+nodes, deploys the stack and prints the evidence (`docker node ls`,
+`docker service ps`, `consul members`). `infra/vagrant/` reproduces the lab on
+six VMs. The single-host Compose stack remains the development environment.
+
+**Consequences:** The deployment is reproducible and demonstrable without a
+cloud account, at the cost of running six VMs. Swarm's routing mesh handles
+ingress; Traefik still provides path routing and the `/svc` contract. The lab
+requires Vagrant + VirtualBox on the workstation.

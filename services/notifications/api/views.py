@@ -1,3 +1,5 @@
+import socket
+
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -32,7 +34,10 @@ def _get_user_notifications(request):
 @permission_classes([AllowAny])
 def health_check(request):
     """Simple liveness endpoint used by Docker / reverse proxy / teammates."""
-    return Response({"status": "ok", "service": "notifications"})
+    response = Response({"status": "ok", "service": "notifications"})
+    # Lets the gateway demo show which replica answered the request.
+    response["X-Service-Instance"] = socket.gethostname()
+    return response
 
 
 @extend_schema(

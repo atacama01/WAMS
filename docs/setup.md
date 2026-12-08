@@ -121,23 +121,25 @@ only for verified, active companies.
 
 ## 4. Verify the services
 
-| Service         | URL                            |
-| --------------- | ------------------------------ |
-| `web`           | http://localhost:3000/         |
-| `identity`      | http://localhost:8001/health/  |
-| `offers`        | http://localhost:8002/health/  |
-| `applications`  | http://localhost:8003/health/  |
-| `internships`   | http://localhost:8004/health/  |
-| `notifications` | http://localhost:8005/health/  |
+The public entry point is Traefik (http://localhost). The control planes are:
 
-```bash
-for port in 8001 8002 8003 8004 8005; do
-  curl --fail "http://localhost:$port/health/"
+| UI | URL |
+| --- | --- |
+| Web client | http://localhost/ |
+| Consul | http://localhost:8500/ui |
+| RabbitMQ | http://localhost:15672 (stagelink / stagelink) |
+| Traefik dashboard | http://localhost:8081 |
+
+Health through the gateway:
+
+`ash
+for svc in identity offers applications internships notifications; do
+  curl --fail "http://localhost/svc//health/"
 done
-curl --fail http://localhost:3000/
-```
+`
 
-The `web` container serves the built client and proxies `/svc/<service>/` to
+Direct service ports (8001–8005) remain published for debugging. The web
+container serves the built client and proxies /svc/<service>/ to
 the matching API, so the browser only uses one origin. It is part of the
 default `docker compose up` stack; use `npm run dev` in `frontend/` for local
 development with hot reload (the Vite proxy uses the same `/svc/*` prefixes).
